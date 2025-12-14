@@ -1,0 +1,289 @@
+@page "/chat"
+@using hits.blazor.datingapp.fabritsiusao.Models
+@using hits.blazor.datingapp.fabritsiusao.Services
+@inject ProfileService ProfileService
+@inject MessageService MessageService
+@inject AuthService AuthService
+
+<PageTitle>Чат - Dating App</PageTitle>
+
+<div class="container py-4">
+    <div class="row mb-4">
+        <div class="col-md-8">
+            <h1>Сообщения</h1>
+            <p class="text-muted">Общайтесь с другими пользователями</p>
+        </div>
+        <div class="col-md-4 text-end">
+            @if (AuthService.IsAuthenticated)
+            {
+                <div class="dropdown">
+                    <button class="btn btn-outline-primary dropdown-toggle" type="button" 
+                            data-bs-toggle="dropdown">
+                        <i class="bi bi-person-circle me-2"></i>
+                        @AuthService.CurrentUser!.Name
+                        <span class="badge bg-secondary ms-2">
+                            @OtherUsersCount
+                        </span>
+                    </button>
+                    <ul class="dropdown-menu">
+                        <li><h6 class="dropdown-header">Вы вошли как:</h6></li>
+                        <li>
+                            <div class="dropdown-item d-flex align-items-center">
+                                @if (IsBase64Image(AuthService.CurrentUser!.PhotoUrl))
+                                {
+                                    <img src="@AuthService.CurrentUser.PhotoUrl" 
+                                         class="rounded-circle me-2" 
+                                         style="width: 30px; height: 30px; object-fit: cover;">
+                                }
+                                else
+                                {
+                                    <img src="@AuthService.CurrentUser.PhotoUrl" 
+                                         class="rounded-circle me-2" 
+                                         style="width: 30px; height: 30px; object-fit: cover;"
+                                         onerror="this.src='/images/default-avatar.png'">
+                                }
+                                <div>
+                                    <div class="fw-bold">@AuthService.CurrentUser.Name</div>
+                                    <small class="text-muted">@AuthService.CurrentUser.Age лет</small>
+                                </div>
+                            </div>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><h6 class="dropdown-header">Сменить на:</h6></li>
+                        @foreach (var user in OtherUsers)
+                        {
+                            <li>
+                                <a class="dropdown-item" @onclick="async () => await SwitchUser(user)">
+                                    @user.Name, @user.Age
+                                </a>
+                            </li>
+                        }
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <a class="dropdown-item text-primary" href="/register">
+                                <i class="bi bi-plus-circle me-2"></i>Создать новый аккаунт
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item text-danger" href="/">
+                                <i class="bi bi-box-arrow-left me-2"></i>Выйти
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            }
+        </div>
+    </div>
+    
+    @if (AuthService.IsAuthenticated)
+    {
+        <div class="card shadow">
+            <div class="card-body p-0">
+                <Chat CurrentUserId="AuthService.CurrentUser!.Id" />
+            </div>
+        </div>
+        
+        <!-- Статистика чата -->
+        <div class="row mt-4">
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-body">
+                        <h6 class="card-title">Статистика чата</h6>
+                        <ul class="list-unstyled">
+                            <li class="d-flex justify-content-between">
+                                <span>Всего диалогов:</span>
+                                <span class="fw-bold">
+                                    @ConversationsCount
+                                </span>
+                            </li>
+                            <li class="d-flex justify-content-between">
+                                <span>Всего сообщений:</span>
+                                <span class="fw-bold">
+                                    @TotalMessages
+                                </span>
+                            </li>
+                            <li class="d-flex justify-content-between">
+                                <span>Непрочитанных:</span>
+                                <span class="fw-bold text-danger">
+                                    @UnreadMessagesCount
+                                </span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-body">
+                        <h6 class="card-title">Ваш профиль</h6>
+                        <div class="d-flex align-items-center">
+                            <div class="avatar me-3">
+                                @if (IsBase64Image(AuthService.CurrentUser!.PhotoUrl))
+                                {
+                                    <img src="@AuthService.CurrentUser.PhotoUrl" 
+                                         class="rounded-circle" 
+                                         style="width: 60px; height: 60px; object-fit: cover;">
+                                }
+                                else
+                                {
+                                    <img src="@AuthService.CurrentUser.PhotoUrl" 
+                                         class="rounded-circle" 
+                                         style="width: 60px; height: 60px; object-fit: cover;"
+                                         onerror="this.src='/images/default-avatar.png'">
+                                }
+                            </div>
+                            <div>
+                                <h6 class="mb-0">@AuthService.CurrentUser!.Name</h6>
+                                <p class="text-muted mb-0">@AuthService.CurrentUser.Age лет</p>
+                                <small class="text-muted">@AuthService.CurrentUser.City</small>
+                            </div>
+                        </div>
+                        <a href="/" class="btn btn-outline-primary btn-sm mt-3 w-100">
+                            Редактировать профиль
+                        </a>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-body">
+                        <h6 class="card-title">Другие пользователи</h6>
+                        <ul class="list-unstyled">
+                            @foreach (var user in OtherUsers.Take(3))
+                            {
+                                <li class="mb-2">
+                                    <div class="d-flex align-items-center">
+                                        <div class="avatar me-2">
+                                            @if (IsBase64Image(user.PhotoUrl))
+                                            {
+                                                <img src="@user.PhotoUrl" 
+                                                     class="rounded-circle" 
+                                                     style="width: 30px; height: 30px; object-fit: cover;">
+                                            }
+                                            else
+                                            {
+                                                <img src="@user.PhotoUrl" 
+                                                     class="rounded-circle" 
+                                                     style="width: 30px; height: 30px; object-fit: cover;"
+                                                     onerror="this.src='/images/default-avatar.png'">
+                                            }
+                                        </div>
+                                        <div>
+                                            <small class="fw-bold">@user.Name</small>
+                                            <br>
+                                            <small class="text-muted">@user.Age лет, @user.City</small>
+                                        </div>
+                                    </div>
+                                </li>
+                            }
+                            @if (OtherUsers.Count > 3)
+                            {
+                                <li class="text-center">
+                                    <small class="text-muted">и еще @(OtherUsers.Count - 3)</small>
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-info">
+            <div class="d-flex align-items-center">
+                <i class="bi bi-info-circle display-4 me-4"></i>
+                <div>
+                    <h4>Для использования чата необходима регистрация</h4>
+                    <p>Зарегистрируйтесь или войдите в систему, чтобы начать общение с другими пользователями.</p>
+                    <a href="/register" class="btn btn-primary">Зарегистрироваться</a>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<Profile> OtherUsers { get; set; } = new();
+    private int OtherUsersCount { get; set; } = 0;
+    private int ConversationsCount { get; set; } = 0;
+    private int TotalMessages { get; set; } = 0;
+    private int UnreadMessagesCount { get; set; } = 0;
+    
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthService.IsAuthenticated)
+        {
+            await LoadDataAsync();
+        }
+        
+        // Подписываемся на изменение пользователя с асинхронным обработчиком
+        AuthService.OnUserChanged += async () => await OnUserChangedAsync();
+    }
+    
+    private async Task LoadDataAsync()
+    {
+        if (AuthService.IsAuthenticated)
+        {
+            await UpdateOtherUsersAsync();
+            
+            var userId = AuthService.CurrentUser!.Id;
+            var conversations = await MessageService.GetConversationsAsync(userId);
+            ConversationsCount = conversations.Count;
+            
+            TotalMessages = 0;
+            UnreadMessagesCount = 0;
+            foreach (var conversation in conversations)
+            {
+                var messages = await MessageService.GetConversationAsync(userId, conversation.PartnerId);
+                TotalMessages += messages.Count;
+                UnreadMessagesCount += conversation.UnreadCount;
+            }
+        }
+    }
+    
+    private async Task UpdateOtherUsersAsync()
+    {
+        var profiles = await ProfileService.GetProfilesAsync();
+        OtherUsers = profiles
+            .Where(p => AuthService.CurrentUser == null || p.Id != AuthService.CurrentUser.Id)
+            .ToList();
+        OtherUsersCount = OtherUsers.Count;
+    }
+    
+    private async Task OnUserChangedAsync()
+    {
+        await InvokeAsync(async () =>
+        {
+            if (AuthService.IsAuthenticated)
+            {
+                await LoadDataAsync();
+                StateHasChanged();
+            }
+        });
+    }
+    
+    private async Task SwitchUser(Profile user)
+    {
+        // Используем InvokeAsync для безопасного обновления UI
+        await InvokeAsync(() =>
+        {
+            AuthService.SetCurrentUser(user);
+            StateHasChanged();
+        });
+        
+        // Обновляем данные после смены пользователя
+        await LoadDataAsync();
+    }
+    
+    private bool IsBase64Image(string url)
+    {
+        return !string.IsNullOrEmpty(url) && url.StartsWith("data:image");
+    }
+    
+    public void Dispose()
+    {
+        // Очищаем подписку
+        AuthService.OnUserChanged -= async () => await OnUserChangedAsync();
+    }
+}

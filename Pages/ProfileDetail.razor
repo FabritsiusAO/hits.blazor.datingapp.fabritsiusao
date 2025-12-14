@@ -1,0 +1,155 @@
+@page "/profile/{ProfileId:guid}"
+@using hits.blazor.datingapp.fabritsiusao.Models
+@using hits.blazor.datingapp.fabritsiusao.Services
+@inject ProfileService ProfileService
+@inject NavigationManager Navigation
+@inject AuthService AuthService
+
+<PageTitle>Профиль - Dating App</PageTitle>
+
+<div class="container py-4">
+    @if (Profile != null)
+    {
+        <div class="row mb-4">
+            <div class="col">
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb">
+                        <li class="breadcrumb-item"><a href="/">Главная</a></li>
+                        <li class="breadcrumb-item active" aria-current="page">@Profile.Name</li>
+                    </ol>
+                </nav>
+            </div>
+            <div class="col-auto">
+                @if (AuthService.IsAuthenticated && AuthService.CurrentUser!.Id == Profile.Id)
+                {
+                    <div class="badge bg-success">Ваш профиль</div>
+                }
+                else if (AuthService.IsAuthenticated)
+                {
+                    <button class="btn btn-success" @onclick="StartChat">
+                        <i class="bi bi-chat-dots me-2"></i>Написать сообщение
+                    </button>
+                }
+            </div>
+        </div>
+        
+        <div class="profile-detail card">
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4 text-center">
+                        @if (IsBase64Image(Profile.PhotoUrl))
+                        {
+                            <img src="@Profile.PhotoUrl" class="img-fluid rounded mb-3" alt="Фото профиля"
+                                 style="max-height: 400px; object-fit: cover;">
+                        }
+                        else
+                        {
+                            <img src="@Profile.PhotoUrl" class="img-fluid rounded mb-3" alt="Фото профиля"
+                                 style="max-height: 400px; object-fit: cover;"
+                                 onerror="this.src='/images/default-avatar.png'">
+                        }
+                        
+                        @if (AuthService.IsAuthenticated && AuthService.CurrentUser!.Id == Profile.Id)
+                        {
+                            <div class="alert alert-info">
+                                <i class="bi bi-info-circle me-2"></i>
+                                Это ваш профиль
+                            </div>
+                        }
+                        else if (AuthService.IsAuthenticated)
+                        {
+                            <div class="d-grid gap-2">
+                                <button class="btn btn-primary" @onclick="StartChat">
+                                    <i class="bi bi-chat-dots me-2"></i>Начать общение
+                                </button>
+                            </div>
+                        }
+                    </div>
+                    <div class="col-md-8">
+                        <h2>@Profile.Name, @Profile.Age</h2>
+                        <div class="mb-4">
+                            <span class="badge bg-secondary me-2">
+                                <i class="bi bi-geo-alt me-1"></i>@Profile.City
+                            </span>
+                            <span class="badge bg-secondary">
+                                <i class="bi bi-gender-ambiguous me-1"></i>@Profile.Gender
+                            </span>
+                        </div>
+                        
+                        <div class="mb-4">
+                            <h5>О себе</h5>
+                            <p class="lead">@Profile.Bio</p>
+                        </div>
+                        
+                        <div class="mb-4">
+                            <h5>Интересы</h5>
+                            <div class="interests">
+                                @foreach (var interest in Profile.Interests)
+                                {
+                                    <span class="badge bg-primary me-1 mb-1">@interest.Name</span>
+                                }
+                            </div>
+                        </div>
+                        
+                        <div class="mb-4">
+                            <h5>Контактная информация</h5>
+                            <p><i class="bi bi-envelope me-2"></i>@Profile.Email</p>
+                            <p><i class="bi bi-calendar me-2"></i>Зарегистрирован: @Profile.CreatedAt.ToString("dd.MM.yyyy")</p>
+                        </div>
+                        
+                        <div class="mt-4">
+                            <button class="btn btn-secondary" @onclick="GoBack">
+                                <i class="bi bi-arrow-left me-2"></i>Назад
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-warning text-center">
+            <i class="bi bi-exclamation-triangle display-4"></i>
+            <h3 class="mt-3">Профиль не найден</h3>
+            <p>Запрошенный профиль не существует или был удален.</p>
+            <button class="btn btn-primary" @onclick="GoBack">
+                <i class="bi bi-arrow-left me-2"></i>Вернуться на главную
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public Guid ProfileId { get; set; }
+    
+    private Profile? Profile { get; set; }
+    
+    protected override async Task OnInitializedAsync()
+    {
+        Profile = await ProfileService.GetProfileAsync(ProfileId);
+    }
+    
+    private void StartChat()
+    {
+        if (AuthService.IsAuthenticated && Profile != null)
+        {
+            Navigation.NavigateTo($"/chat");
+        }
+        else
+        {
+            Navigation.NavigateTo("/register");
+        }
+    }
+    
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/");
+    }
+    
+    private bool IsBase64Image(string url)
+    {
+        return !string.IsNullOrEmpty(url) && url.StartsWith("data:image");
+    }
+}

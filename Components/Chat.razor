@@ -1,0 +1,453 @@
+@using hits.blazor.datingapp.fabritsiusao.Models
+@using hits.blazor.datingapp.fabritsiusao.Services
+@inject MessageService MessageService
+@inject ProfileService ProfileService
+@inject NavigationManager Navigation
+
+<div class="chat-container">
+    <div class="row">
+        <!-- Левая панель: Список диалогов -->
+        <div class="col-md-4 border-end">
+            <div class="chat-sidebar">
+                <div class="sidebar-header p-3 border-bottom">
+                    <h5 class="mb-0">Сообщения</h5>
+                </div>
+                
+                <!-- Поиск пользователей -->
+                <div class="px-3 py-2">
+                    <div class="input-group">
+                        <span class="input-group-text">
+                            <i class="bi bi-search"></i>
+                        </span>
+                        <input type="text" class="form-control" placeholder="Поиск..." 
+                               @bind="SearchTerm" @bind:event="oninput" />
+                    </div>
+                </div>
+                
+                <!-- Список диалогов -->
+                <div class="conversation-list">
+                    @if (FilteredConversations.Any())
+                    {
+                        @foreach (var conversation in FilteredConversations)
+                        {
+                            var partner = GetProfileFromCache(conversation.PartnerId);
+                            if (partner != null)
+                            {
+                                <div class="conversation-item @(SelectedPartnerId == partner.Id ? "active" : "")" 
+                                     @onclick="() => SelectConversation(partner.Id)">
+                                    <div class="d-flex align-items-center">
+                                        <!-- Аватар -->
+                                        <div class="avatar me-3">
+                                            @if (IsBase64Image(partner.PhotoUrl))
+                                            {
+                                                <img src="@partner.PhotoUrl" class="rounded-circle" 
+                                                     style="width: 50px; height: 50px; object-fit: cover;">
+                                            }
+                                            else
+                                            {
+                                                <img src="@partner.PhotoUrl" class="rounded-circle" 
+                                                     style="width: 50px; height: 50px; object-fit: cover;"
+                                                     onerror="this.src='/images/default-avatar.png'">
+                                            }
+                                        </div>
+                                        
+                                        <!-- Информация о диалоге -->
+                                        <div class="flex-grow-1">
+                                            <div class="d-flex justify-content-between">
+                                                <h6 class="mb-0">@partner.Name</h6>
+                                                <small class="text-muted">
+                                                    @conversation.LastMessage?.SentAt.ToString("HH:mm")
+                                                </small>
+                                            </div>
+                                            <p class="text-muted mb-0 text-truncate" style="max-width: 200px;">
+                                                @if (conversation.LastMessage?.SenderId == CurrentUserId)
+                                                {
+                                                    <span>Вы: </span>
+                                                }
+                                                @conversation.LastMessage?.Content
+                                            </p>
+                                        </div>
+                                        
+                                        <!-- Индикатор непрочитанных сообщений -->
+                                        @if (conversation.UnreadCount > 0)
+                                        {
+                                            <span class="badge bg-danger ms-2">@conversation.UnreadCount</span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        }
+                    }
+                    else
+                    {
+                        <div class="text-center p-3">
+                            <p class="text-muted">Нет диалогов</p>
+                            <button class="btn btn-outline-primary btn-sm" @onclick="ShowNewChatModal">
+                                Начать новый диалог
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+        
+        <!-- Правая панель: Область сообщений -->
+        <div class="col-md-8">
+            @if (SelectedPartnerId.HasValue)
+            {
+                var partner = GetProfileFromCache(SelectedPartnerId.Value);
+                if (partner != null)
+                {
+                    <div class="chat-area">
+                        <!-- Заголовок чата -->
+                        <div class="chat-header p-3 border-bottom">
+                            <div class="d-flex align-items-center">
+                                <div class="avatar me-3">
+                                    @if (IsBase64Image(partner.PhotoUrl))
+                                    {
+                                        <img src="@partner.PhotoUrl" class="rounded-circle" 
+                                             style="width: 40px; height: 40px; object-fit: cover;">
+                                    }
+                                    else
+                                    {
+                                        <img src="@partner.PhotoUrl" class="rounded-circle" 
+                                             style="width: 40px; height: 40px; object-fit: cover;"
+                                             onerror="this.src='/images/default-avatar.png'">
+                                    }
+                                </div>
+                                <div>
+                                    <h5 class="mb-0">@partner.Name</h5>
+                                    @if (IsOnline(partner.Id))
+                                    {
+                                        <small class="text-success">Онлайн</small>
+                                    }
+                                    else
+                                    {
+                                        <small class="text-muted">Не в сети</small>
+                                    }
+                                </div>
+                                <div class="ms-auto">
+                                    <button class="btn btn-outline-secondary btn-sm" 
+                                            @onclick="@(() => GoToProfile(partner.Id))">
+                                        Профиль
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Область сообщений -->
+                        <div class="messages-container" @ref="messagesContainer">
+                            @if (Messages.Any())
+                            {
+                                @foreach (var message in Messages)
+                                {
+                                    <div class="message @(message.SenderId == CurrentUserId ? "sent" : "received")">
+                                        <div class="message-content">
+                                            @message.Content
+                                        </div>
+                                        <div class="message-time">
+                                            @message.SentAt.ToString("HH:mm")
+                                            @if (message.SenderId == CurrentUserId && message.IsRead)
+                                            {
+                                                <span class="ms-1 text-primary">
+                                                    <i class="bi bi-check2-all"></i>
+                                                </span>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            }
+                            else
+                            {
+                                <div class="text-center p-5">
+                                    <p class="text-muted">Пока нет сообщений. Начните разговор!</p>
+                                </div>
+                            }
+                        </div>
+                        
+                        <!-- Панель ввода сообщения -->
+                        <div class="message-input p-3 border-top">
+                            <form @onsubmit="SendMessage" class="d-flex">
+                                <input type="text" class="form-control me-2" 
+                                       placeholder="Введите сообщение..." 
+                                       @bind="NewMessage"
+                                       @onkeypress="HandleKeyPress" />
+                                <button type="submit" class="btn btn-primary" disabled="@string.IsNullOrWhiteSpace(NewMessage)">
+                                    Отправить
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="h-100 d-flex flex-column justify-content-center align-items-center">
+                    <div class="text-center">
+                        <i class="bi bi-chat-dots display-1 text-muted"></i>
+                        <h4 class="mt-3">Выберите диалог</h4>
+                        <p class="text-muted">Выберите диалог из списка или начните новый</p>
+                        <button class="btn btn-primary" @onclick="ShowNewChatModal">
+                            Начать новый диалог
+                        </button>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- Модальное окно для нового диалога -->
+@if (ShowNewChat)
+{
+    <div class="modal fade show" style="display: block; background: rgba(0,0,0,0.5);" 
+         @onclick="CloseNewChatModal">
+        <div class="modal-dialog modal-dialog-centered" @onclick:stopPropagation>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Новый диалог</h5>
+                    <button type="button" class="btn-close" @onclick="CloseNewChatModal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="text" class="form-control mb-3" placeholder="Поиск пользователей..." 
+                           @bind="NewChatSearchTerm" @bind:event="oninput" />
+                    
+                    <div class="user-list" style="max-height: 300px; overflow-y: auto;">
+                        @foreach (var user in FilteredUsersForNewChat)
+                        {
+                            <div class="user-item d-flex align-items-center p-2 border-bottom" 
+                                 @onclick="() => StartNewChat(user.Id)">
+                                <div class="avatar me-3">
+                                    @if (IsBase64Image(user.PhotoUrl))
+                                    {
+                                        <img src="@user.PhotoUrl" class="rounded-circle" 
+                                             style="width: 40px; height: 40px; object-fit: cover;">
+                                    }
+                                    else
+                                    {
+                                        <img src="@user.PhotoUrl" class="rounded-circle" 
+                                             style="width: 40px; height: 40px; object-fit: cover;"
+                                             onerror="this.src='/images/default-avatar.png'">
+                                    }
+                                </div>
+                                <div>
+                                    <h6 class="mb-0">@user.Name, @user.Age</h6>
+                                    <small class="text-muted">@user.City</small>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid CurrentUserId { get; set; }
+    
+    private Guid? SelectedPartnerId { get; set; }
+    private string NewMessage = string.Empty;
+    private List<Message> Messages = new();
+    private List<ConversationInfo> Conversations = new();
+    private List<Profile> AllUsers = new();
+    private Dictionary<Guid, Profile> _profilesCache = new();
+    
+    private string SearchTerm = string.Empty;
+    private string NewChatSearchTerm = string.Empty;
+    private bool ShowNewChat = false;
+    
+    private ElementReference messagesContainer;
+    private Timer? refreshTimer;
+    
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+        StartAutoRefresh();
+    }
+    
+    private async Task LoadData()
+    {
+        // Загружаем диалоги текущего пользователя
+        Conversations = await MessageService.GetConversationsAsync(CurrentUserId);
+        
+        // Загружаем всех пользователей (для нового диалога)
+        var profiles = await ProfileService.GetProfilesAsync();
+        AllUsers = profiles
+            .Where(p => p.Id != CurrentUserId)
+            .ToList();
+        
+        // Кэшируем профили
+        foreach (var profile in profiles)
+        {
+            _profilesCache[profile.Id] = profile;
+        }
+        
+        // Если выбран диалог, загружаем сообщения
+        if (SelectedPartnerId.HasValue)
+        {
+            await LoadMessages(SelectedPartnerId.Value);
+        }
+    }
+    
+    private async Task LoadMessages(Guid partnerId)
+    {
+        Messages = await MessageService.GetConversationAsync(CurrentUserId, partnerId);
+        await MessageService.MarkAsReadAsync(CurrentUserId, partnerId);
+        Conversations = await MessageService.GetConversationsAsync(CurrentUserId);
+        
+        await Task.Delay(100);
+        await ScrollToBottom();
+    }
+    
+    private async Task ScrollToBottom()
+    {
+        try
+        {
+            await Task.Delay(50);
+            await messagesContainer.FocusAsync();
+        }
+        catch
+        {
+            // Игнорируем ошибки при прокрутке
+        }
+    }
+    
+    private void StartAutoRefresh()
+    {
+        refreshTimer = new Timer(async _ =>
+        {
+            await InvokeAsync(async () =>
+            {
+                try
+                {
+                    await LoadData();
+                    StateHasChanged();
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Ошибка при автообновлении чата: {ex.Message}");
+                }
+            });
+        }, null, TimeSpan.Zero, TimeSpan.FromSeconds(10));
+    }
+    
+    private List<ConversationInfo> FilteredConversations
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(SearchTerm))
+                return Conversations;
+            
+            return Conversations
+                .Where(c => 
+                {
+                    var partner = GetProfileFromCache(c.PartnerId);
+                    return partner?.Name.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase) == true;
+                })
+                .ToList();
+        }
+    }
+    
+    private List<Profile> FilteredUsersForNewChat
+    {
+        get
+        {
+            var users = AllUsers
+                .Where(u => !Conversations.Any(c => c.PartnerId == u.Id));
+            
+            if (!string.IsNullOrWhiteSpace(NewChatSearchTerm))
+            {
+                users = users.Where(u => 
+                    u.Name.Contains(NewChatSearchTerm, StringComparison.OrdinalIgnoreCase) ||
+                    u.City.Contains(NewChatSearchTerm, StringComparison.OrdinalIgnoreCase));
+            }
+            
+            return users.ToList();
+        }
+    }
+    
+    private Profile? GetProfileFromCache(Guid profileId)
+    {
+        return _profilesCache.TryGetValue(profileId, out var profile) ? profile : null;
+    }
+    
+    private async void SelectConversation(Guid partnerId)
+    {
+        SelectedPartnerId = partnerId;
+        await LoadMessages(partnerId);
+    }
+    
+    private async Task SendMessage()
+    {
+        if (!string.IsNullOrWhiteSpace(NewMessage) && SelectedPartnerId.HasValue)
+        {
+            var message = new Message
+            {
+                Id = Guid.NewGuid(),
+                SenderId = CurrentUserId,
+                ReceiverId = SelectedPartnerId.Value,
+                Content = NewMessage.Trim(),
+                SentAt = DateTime.Now,
+                IsRead = false
+            };
+            
+            await MessageService.SendMessageAsync(message);
+            Messages.Add(message);
+            NewMessage = string.Empty;
+            
+            // Обновляем список диалогов
+            Conversations = await MessageService.GetConversationsAsync(CurrentUserId);
+            
+            await ScrollToBottom();
+        }
+    }
+    
+    private async void HandleKeyPress(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SendMessage();
+        }
+    }
+    
+    private void GoToProfile(Guid profileId)
+    {
+        Navigation.NavigateTo($"/profile/{profileId}");
+    }
+    
+    private void ShowNewChatModal()
+    {
+        ShowNewChat = true;
+        NewChatSearchTerm = string.Empty;
+    }
+    
+    private void CloseNewChatModal()
+    {
+        ShowNewChat = false;
+    }
+    
+    private async void StartNewChat(Guid partnerId)
+    {
+        SelectedPartnerId = partnerId;
+        ShowNewChat = false;
+        await LoadMessages(partnerId);
+    }
+    
+    private bool IsBase64Image(string url)
+    {
+        return !string.IsNullOrEmpty(url) && url.StartsWith("data:image");
+    }
+    
+    private bool IsOnline(Guid userId)
+    {
+        var random = new Random(userId.GetHashCode());
+        return random.Next(0, 100) > 30;
+    }
+    
+    public void Dispose()
+    {
+        refreshTimer?.Dispose();
+    }
+}

@@ -1,0 +1,251 @@
+@using hits.blazor.datingapp.fabritsiusao.Models
+@using hits.blazor.datingapp.fabritsiusao.Services
+@inject ProfileService ProfileService
+@inject ImageService ImageService
+@inject NavigationManager Navigation
+@inject AuthService AuthService
+@inject IJSRuntime JSRuntime
+
+<div class="registration-form">
+    <h3>Регистрация</h3>
+    
+    <EditForm Model="@NewProfile" OnValidSubmit="HandleValidSubmit">
+        <DataAnnotationsValidator />
+        
+        <!-- Аватарка -->
+        <div class="mb-3">
+            <label class="form-label">Фото профиля</label>
+            <div class="avatar-upload">
+                <!-- Превью изображения -->
+                <div class="avatar-preview mb-3">
+                    <img src="@PreviewImage" alt="Preview" 
+                         class="img-thumbnail" 
+                         style="max-width: 200px; max-height: 200px;" />
+                </div>
+                
+                <!-- InputFile для загрузки изображений -->
+                <div class="input-group">
+                    <InputFile class="form-control" 
+                               accept="image/*" 
+                               OnChange="HandleFileSelected" />
+                    <button class="btn btn-outline-secondary" type="button" 
+                            @onclick="ClearImage">
+                        Очистить
+                    </button>
+                </div>
+                <div class="form-text">
+                    Выберите изображение (JPG, PNG, GIF) до 2MB
+                </div>
+            </div>
+        </div>
+        
+        <div class="mb-3">
+            <label class="form-label">Имя</label>
+            <InputText class="form-control" @bind-Value="NewProfile.Name" />
+            <ValidationMessage For="@(() => NewProfile.Name)" />
+        </div>
+        
+        <div class="mb-3">
+            <label class="form-label">Возраст</label>
+            <InputNumber class="form-control" @bind-Value="NewProfile.Age" />
+            <ValidationMessage For="@(() => NewProfile.Age)" />
+        </div>
+        
+        <div class="mb-3">
+            <label class="form-label">Пол</label>
+            <InputSelect class="form-control" @bind-Value="NewProfile.Gender">
+                <option value="">Выберите пол</option>
+                <option value="Мужчина">Мужчина</option>
+                <option value="Женщина">Женщина</option>
+            </InputSelect>
+            <ValidationMessage For="@(() => NewProfile.Gender)" />
+        </div>
+        
+        <div class="mb-3">
+            <label class="form-label">Email</label>
+            <InputText class="form-control" @bind-Value="NewProfile.Email" />
+            <ValidationMessage For="@(() => NewProfile.Email)" />
+        </div>
+        
+        <div class="mb-3">
+            <label class="form-label">Город</label>
+            <InputText class="form-control" @bind-Value="NewProfile.City" />
+        </div>
+        
+        <div class="mb-3">
+            <label class="form-label">О себе</label>
+            <InputTextArea class="form-control" @bind-Value="NewProfile.Bio" rows="3" />
+        </div>
+        
+        <div class="mb-3">
+            <label class="form-label">Интересы</label>
+            <div class="interests-grid">
+                @foreach (var interest in AvailableInterests)
+                {
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" 
+                               id="interest-@interest.Id" 
+                               checked="@IsInterestSelected(interest)"
+                               @onchange="@(() => ToggleInterest(interest))" />
+                        <label class="form-check-label" for="interest-@interest.Id">
+                            @interest.Name
+                        </label>
+                    </div>
+                }
+            </div>
+        </div>
+        
+        <button type="submit" class="btn btn-primary" disabled="@IsUploading">
+            @if (IsUploading)
+            {
+                <span class="spinner-border spinner-border-sm" role="status"></span>
+                <span> Загрузка...</span>
+            }
+            else
+            {
+                <span>Зарегистрироваться</span>
+            }
+        </button>
+        
+        @if (!string.IsNullOrEmpty(ErrorMessage))
+        {
+            <div class="alert alert-danger mt-3">
+                @ErrorMessage
+            </div>
+        }
+    </EditForm>
+</div>
+
+@code {
+    private Profile NewProfile = new();
+    private List<Interest> AvailableInterests = new();
+    private List<Interest> SelectedInterests = new();
+    private string PreviewImage = "/images/default-avatar.png";
+    private bool IsUploading = false;
+    private string ErrorMessage = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        AvailableInterests = await ProfileService.GetAvailableInterestsAsync();
+    }
+
+    private bool IsInterestSelected(Interest interest)
+    {
+        return SelectedInterests.Contains(interest);
+    }
+
+    private void ToggleInterest(Interest interest)
+    {
+        if (SelectedInterests.Contains(interest))
+            SelectedInterests.Remove(interest);
+        else
+            SelectedInterests.Add(interest);
+    }
+
+    private async Task HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        IsUploading = true;
+        ErrorMessage = string.Empty;
+        
+        try
+        {
+            var file = e.File;
+            
+            // Проверка размера файла (максимум 2MB)
+            if (file.Size > 2 * 1024 * 1024)
+            {
+                ErrorMessage = "Файл слишком большой. Максимальный размер: 2MB";
+                return;
+            }
+            
+            // Проверка типа файла
+            var allowedTypes = new[] { "image/jpeg", "image/png", "image/gif" };
+            if (!allowedTypes.Contains(file.ContentType))
+            {
+                ErrorMessage = "Недопустимый формат файла. Допустимы: JPG, PNG, GIF";
+                return;
+            }
+            
+            // Чтение файла и конвертация в Base64
+            using var stream = file.OpenReadStream(maxAllowedSize: 2 * 1024 * 1024);
+            using var memoryStream = new MemoryStream();
+            await stream.CopyToAsync(memoryStream);
+            var bytes = memoryStream.ToArray();
+            var base64String = Convert.ToBase64String(bytes);
+            
+            // Формируем Data URL
+            var imageBase64 = $"data:{file.ContentType};base64,{base64String}";
+            
+            // Сохраняем в модель
+            NewProfile.PhotoBase64 = imageBase64;
+            NewProfile.PhotoUrl = imageBase64;
+            
+            // Обновляем preview
+            PreviewImage = imageBase64;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Ошибка при загрузке изображения: {ex.Message}";
+        }
+        finally
+        {
+            IsUploading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ClearImage()
+    {
+        NewProfile.PhotoBase64 = string.Empty;
+        NewProfile.PhotoUrl = "/images/default-avatar.png";
+        PreviewImage = "/images/default-avatar.png";
+    }
+
+    private async Task HandleValidSubmit()
+{
+    IsUploading = true;
+    ErrorMessage = string.Empty;
+    
+    try
+    {
+        // Если нет загруженного изображения, используем дефолтное
+        if (string.IsNullOrEmpty(NewProfile.PhotoBase64))
+        {
+            NewProfile.PhotoUrl = "/images/default-avatar.png";
+        }
+        else
+        {
+            // Валидируем Base64 изображение
+            if (!ImageService.IsValidImageBase64(NewProfile.PhotoBase64))
+            {
+                ErrorMessage = "Некорректный формат изображения";
+                IsUploading = false;
+                return;
+            }
+            
+            NewProfile.PhotoUrl = NewProfile.PhotoBase64;
+        }
+        
+        NewProfile.Interests = SelectedInterests;
+        
+        // Используем асинхронный метод
+        await ProfileService.AddProfileAsync(NewProfile);
+        
+        // Автоматически входим под новым пользователем
+        AuthService.SetCurrentUser(NewProfile);
+        AuthService.AddUserToCache(NewProfile);
+        
+        // Используем InvokeAsync для безопасного перехода
+        await InvokeAsync(() =>
+        {
+            Navigation.NavigateTo("/", forceLoad: false);
+        });
+    }
+    catch (Exception ex)
+    {
+        ErrorMessage = $"Ошибка при регистрации: {ex.Message}";
+        IsUploading = false;
+        StateHasChanged();
+    }
+}
+}

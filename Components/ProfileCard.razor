@@ -1,0 +1,50 @@
+@using hits.blazor.datingapp.fabritsiusao.Models
+@inject NavigationManager Navigation
+
+<div class="profile-card">
+    <div class="card">
+        @if (IsBase64Image(Profile?.PhotoUrl ?? ""))
+        {
+            <img src="@Profile?.PhotoUrl" class="card-img-top" alt="Фото профиля"
+                 style="height: 200px; object-fit: cover;">
+        }
+        else
+        {
+            <img src="@Profile?.PhotoUrl" class="card-img-top" alt="Фото профиля"
+                 style="height: 200px; object-fit: cover;"
+                 onerror="this.src='/images/default-avatar.png'">
+        }
+        <div class="card-body">
+            <h5 class="card-title">@Profile?.Name, @Profile?.Age</h5>
+            <h6 class="card-subtitle mb-2 text-muted">@Profile?.City</h6>
+            <p class="card-text">@(Profile?.Bio?.Length > 100 ? Profile.Bio.Substring(0, 100) + "..." : Profile?.Bio)</p>
+            
+            <div class="interests mt-2">
+                @foreach (var interest in Profile?.Interests?.Take(3) ?? Enumerable.Empty<Interest>())
+                {
+                    <span class="badge bg-primary me-1">@interest.Name</span>
+                }
+            </div>
+            
+            <button @onclick="() => ViewProfile()" class="btn btn-primary mt-3">Посмотреть профиль</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public Profile? Profile { get; set; }
+
+    private void ViewProfile()
+    {
+        if (Profile != null)
+        {
+            Navigation.NavigateTo($"/profile/{Profile.Id}");
+        }
+    }
+
+    private bool IsBase64Image(string url)
+    {
+        return !string.IsNullOrEmpty(url) && url.StartsWith("data:image");
+    }
+}
